@@ -1,0 +1,31 @@
+name: Vertraging leren
+on:
+  schedule:
+    # Tijden in UTC (in de winter een uur, in de zomer twee uur vroeger dan in Nederland).
+    # Werkdagen: ochtendspits, overdag, avondspits en avond. Weekend: twee keer overdag.
+    - cron: "35 6,11,15,19 * * 1-5"
+    - cron: "35 10,15 * * 0,6"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: leren
+jobs:
+  leren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Verzamelen
+        run: |
+          gh release view actueel >/dev/null 2>&1 || gh release create actueel --title "Actuele dienstregeling" --notes "Wordt automatisch bijgewerkt."
+          mkdir -p uit
+          gh release download actueel -p leren-staat.gz -D vorige || true
+          gh release download actueel -p leren.txt -D uit || true
+          # Een uur lang elke 5 minuten: licht voor OVapi, en afgelopen ritten blijven lang genoeg in de feed staan.
+          java -Xmx4g -jar omzetter.jar leren uit "$(ls vorige/leren-staat.gz 2>/dev/null)" 55 300
+      - name: Klaarzetten
+        run: gh release upload actueel uit/leren-staat.gz uit/vertraging-*.gz uit/leren.txt --clobber
